@@ -3336,6 +3336,24 @@ function renderExpiry(d) {
   $('expBox').hidden = false;
 }
 
+/* 到期折叠 start */
+function expFoldApply() {
+  const pad = $('expPad');
+  if (!pad) return;
+  let folded = false;
+  try { folded = localStorage.getItem('wb2api.expfold.v1') === '1'; } catch (e) {}
+  pad.hidden = folded;
+  if ($('btnExpFold')) $('btnExpFold').textContent = folded ? '展开' : '收起';
+}
+function expFoldToggle() {
+  const pad = $('expPad');
+  if (!pad) return;
+  const next = !pad.hidden;
+  try { localStorage.setItem('wb2api.expfold.v1', next ? '1' : '0'); } catch (e) {}
+  expFoldApply();
+}
+/* 到期折叠 end */
+
 /* 快照版到期提醒：不查上游，直接用 /overview 已有的 credits_earliest_expiry /
    credits_earliest_remaining（由签到与余额后台刷新写入 state.json，默认每 5 分钟
    更新一次）。打开面板即可看到「最近哪批要过期」，成本与首页统计条相同为零。
@@ -3425,6 +3443,9 @@ async function loadExpiry(force) {
 }
 
 if ($('btnExp')) $('btnExp').onclick = () => loadExpiry(true);
+
+if ($('btnExpFold')) $('btnExpFold').onclick = expFoldToggle;
+expFoldApply();
 
 // 「刷新」始终实时查（显式 force，不依赖事件对象真值）
 if ($('btnPk')) $('btnPk').onclick = () => loadPackages(true);
