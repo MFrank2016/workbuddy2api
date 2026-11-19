@@ -71,6 +71,41 @@ function esc(s) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+/* 账号备注 start */
+/* 备注只存本地浏览器；整段（含常量与缓存）保持自包含，测试按标记切片后在
+   精简 VM 里直接求值，不依赖脚本其余部分。 */
+const LS_REMARKS = 'wb2api.remarks.v1';
+let remarksCache = null;
+function remarksAll() {
+  if (remarksCache) return remarksCache;
+  try {
+    const raw = localStorage.getItem(LS_REMARKS);
+    const v = raw ? JSON.parse(raw) : {};
+    remarksCache = (v && typeof v === 'object') ? v : {};
+  } catch (e) {
+    remarksCache = {};
+  }
+  return remarksCache;
+}
+function remarkOf(uid) {
+  const k = String(uid == null ? '' : uid).slice(0, 8);
+  const v = remarksAll()[k];
+  return typeof v === 'string' ? v : '';
+}
+/* fallbackHtml 由调用方传入（已转义）；有备注时备注为主标识、原值以虚体跟随。 */
+function remarkName(uid, fallbackHtml) {
+  const r = remarkOf(uid);
+  return r ? esc(r) + '<span class="rm-ghost">' + fallbackHtml + '</span>' : fallbackHtml;
+}
+function setRemark(uid, text) {
+  const k = String(uid == null ? '' : uid).slice(0, 8);
+  const all = Object.assign({}, remarksAll());
+  const v = String(text == null ? '' : text).trim();
+  if (v) all[k] = v; else delete all[k];
+  remarksCache = all;
+  try { localStorage.setItem(LS_REMARKS, JSON.stringify(all)); } catch (e) {}
+}
+/* 账号备注 end */
 function ago(iso) {
   if (!iso || iso.startsWith('0001-')) return '—';
   const s = (Date.now() - new Date(iso)) / 1000;
@@ -451,7 +486,7 @@ function renderAccounts(list) {
     const plan = s.plan_label ? esc(s.plan_label) + (s.plan_stale ? ' *' : '') : '—';
     return '<tr class="' + cls + '" title="uid: ' + esc(s.uid) + '">' +
       '<td class="mark" aria-hidden="true"><i></i></td>' +
-      '<td class="who"><div class="nm">' + (s.nickname ? esc(s.nickname) : '<span style="color:var(--ink-3)">未命名</span>') + (s.realm === 'global' ? ' <span class="realm-tag">国际版</span>' : '') + (s.enterprise ? ' <span class="realm-tag">企业版</span>' : '') + '</div><div class="id">' + esc(short) + '</div></td>' +
+      '<td class="who"><div class="nm">' + remarkName(s.uid, s.nickname ? esc(s.nickname) : '<span style="color:var(--ink-3)">未命名</span>') + (s.realm === 'global' ? ' <span class="realm-tag">国际版</span>' : '') + (s.enterprise ? ' <span class="realm-tag">企业版</span>' : '') + '</div><div class="id">' + esc(short) + '</div></td>' +
       '<td>' + tag + note + rateLimits + '</td>' +
       '<td class="cred" title="' + esc(credTip) + '"><div class="n">' + cred + '</div><div class="bar"><i style="width:' + pct + '%"></i></div></td>' +
       '<td class="plan">' + plan + '</td>' +
@@ -518,6 +553,18 @@ function renderModelLocks(rows) {
   }
 }
 
+function renderRemarksDialog() {
+  const box = $('remList');
+  if (!box) return;
+  const list = (overviewData && overviewData.accounts) || [];
+  box.innerHTML = list.map(a => {
+    const uid = String(a.uid || '');
+    const name = a.nickname || uid.slice(0, 8) || '未命名';
+    return '<label class="rem-row"><span class="rem-uid">' + esc(name) +
+      '<em>' + esc(uid.slice(0, 8)) + '</em></span>' +
+      '<input class="rem-inp" data-u="' + esc(uid) + '" value="' + esc(remarkOf(uid)) + '"></label>';
+  }).join('') || '<div class="empty">没有账号</div>';
+}
 async function loadOverview(quiet) {
   try {
     const d = await api('overview');
@@ -2220,10 +2267,10 @@ function usPct(part, total) {
 
 /* usRow 生成一行。mid 是插在「名称」之后、请求数之前的额外单元格（如「域」列）。
    withPerf 控制延迟/速率两列；列开关显式传入，避免调用方改动后与表头错列。 */
-function usRow(name, sub, a, mid, withPerf) {
+function usRow(name, sub, a, mid, withPerf, nameHtml) {
   return '<tr>' +
     '<td class="mark" aria-hidden="true"></td>' +
-    '<td>' + esc(name) + (sub ? '<div class="note">' + esc(sub) + '</div>' : '') + '</td>' +
+    '<td>' + (nameHtml || esc(name)) + (sub ? '<div class="note">' + esc(sub) + '</div>' : '') + '</td>' +
     (mid || '') +
     '<td class="num">' + fmtTok(a.requests) + '</td>' +
     '<td class="num">' + (a.errors ? '<span style="color:var(--warn)">' + fmtTok(a.errors) + '</span>' : '—') + '</td>' +
@@ -2298,7 +2345,8 @@ function renderUsageDim() {
       usDim === 'account' ? (x.extra || '') : '',
       x,
       usDim === 'account' ? '<td class="num">' + esc(x.realm || '') + '</td>' : '',
-      m.withPerf)
+      m.withPerf,
+      usDim === 'account' ? remarkName(x.key, esc(String(x.key || '').slice(0, 8))) : '')
   ).join('') || '<tr><td colspan="' + m.span + '" class="empty">暂无数据</td></tr>';
   $('usDimNote').textContent = rows.length + ' 行 · 请求数含失败尝试';
 }
@@ -2350,7 +2398,7 @@ function renderCreditDim() {
       const account = row.nickname || uid.slice(0, 8) || '—';
       return '<tr>' +
         '<td class="mark" aria-hidden="true"></td>' +
-        '<td>' + esc(account) + '<div class="note">' + esc(row.realm || '') + ' · ' + esc(uid.slice(0, 8)) + '</div></td>' +
+        '<td>' + remarkName(uid, esc(account)) + '<div class="note">' + esc(row.realm || '') + ' · ' + esc(uid.slice(0, 8)) + '</div></td>' +
         '<td class="num">' + fmtTok(row.requests) + '</td>' +
         '<td class="num">' + fmtCredit(row.credits) + '</td>' +
         '<td class="num">' + fmtTok(row.credit_tokens) + '</td>' +
@@ -3380,3 +3428,16 @@ if ($('btnExp')) $('btnExp').onclick = () => loadExpiry(true);
 
 // 「刷新」始终实时查（显式 force，不依赖事件对象真值）
 if ($('btnPk')) $('btnPk').onclick = () => loadPackages(true);
+
+if ($('btnRemarks')) $('btnRemarks').onclick = () => {
+  renderRemarksDialog();
+  $('remVeil').classList.add('on');
+};
+if ($('btnRemClose')) $('btnRemClose').onclick = () => $('remVeil').classList.remove('on');
+if ($('btnRemSave')) $('btnRemSave').onclick = () => {
+  document.querySelectorAll('#remList .rem-inp').forEach(inp => setRemark(inp.dataset.u, inp.value));
+  $('remVeil').classList.remove('on');
+  if (overviewData) renderAccounts(overviewData.accounts || []);
+  if (usageData) renderUsage(usageData);
+  if (typeof loadCreditHistory === 'function') loadCreditHistory();
+};
