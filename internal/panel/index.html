@@ -597,6 +597,12 @@ legend { font-size: 12px; color: var(--ink-3); font-weight: 600; padding-bottom:
 .exp-batch { display: inline-block; margin-right: 10px; font-family: var(--mono);
   font-variant-numeric: tabular-nums; }
 
+.rm-ghost { margin-left: 6px; color: var(--ink-3); font-size: 11.5px; }
+.rem-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
+.rem-row:last-child { border-bottom: none; }
+.rem-uid { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rem-uid em { display: block; color: var(--ink-3); font-style: normal; font-size: 11.5px; }
+.rem-inp { width: 240px; }
 </style>
 <!-- 移动端适配：独立文件，必须在主 <style> 之后（@media 覆盖依赖层叠顺序） -->
 <link rel="stylesheet" href="mobile.css">
@@ -674,9 +680,10 @@ legend { font-size: 12px; color: var(--ink-3); font-weight: 600; padding-bottom:
           <h3>积分到期提醒<span class="hint">按最近到期批次估算 · 日均需耗 = 批次剩余 ÷ 距到期天数 · 上游按失效时刻先后自动优先扣减（FEFO）</span></h3>
           <span class="grow"></span>
           <span class="note" id="expNote"></span>
+          <button class="xs ghost" id="btnExpFold">收起</button>
           <button class="xs" id="btnExp">检查</button>
         </header>
-        <div class="pad"><div id="expList"></div></div>
+        <div class="pad" id="expPad"><div id="expList"></div></div>
       </div>
 
       <!-- 官方补偿活动（issue #189）：「模型服务异常额外补偿 N 积分」这类限时补偿在账号侧
@@ -700,6 +707,7 @@ legend { font-size: 12px; color: var(--ink-3); font-weight: 600; padding-bottom:
           <h3>账号池</h3>
           <span class="grow"></span>
           <span class="note" id="accNote"></span>
+          <button class="xs ghost" id="btnRemarks">备注</button>
           <button class="xs" id="btnCheckinAll">全部签到</button>
           <button class="xs" id="btnTravelAll">旅行巡检</button>
           <button class="xs" id="btnActivityAll">活跃上报</button>
@@ -1297,6 +1305,20 @@ legend { font-size: 12px; color: var(--ink-3); font-weight: 600; padding-bottom:
 </div>
 
 <!-- 添加账号 -->
+<div class="veil" id="remVeil">
+  <div class="dlg" style="width:560px">
+    <header>
+      <h3>账号备注</h3>
+      <div class="hint">仅保存在本浏览器（localStorage），不写回服务端，不参与选号与计费。</div>
+    </header>
+    <div class="body"><div id="remList"></div></div>
+    <footer>
+      <span class="grow"></span>
+      <button class="xs primary" id="btnRemSave">保存</button>
+      <button class="xs ghost" id="btnRemClose">关闭</button>
+    </footer>
+  </div>
+</div>
 <div class="veil" id="addVeil">
   <div class="dlg">
     <header>

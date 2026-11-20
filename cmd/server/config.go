@@ -2,7 +2,9 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -10,6 +12,7 @@ import (
 	"log"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -685,6 +688,9 @@ func (c *Config) firstByteRetryEnabled() bool {
 func Load(path string) (*Config, error) {
 	c := Default()
 	if path != "" {
+		if st, statErr := os.Stat(path); statErr == nil && st.IsDir() {
+			return nil, fmt.Errorf("config %s 是目录而非文件——Docker 部署缺 config.json 时 bind mount 会创建同名目录；请先 cp config.example.json config.json，或删除该目录（程序会自动生成配置）", path)
+		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return nil, fmt.Errorf("read config: %w", err)
@@ -698,6 +704,73 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+// WriteDefault 在 path 不存在时生成一份新配置（随机 api_key + 监听 127.0.0.1:7863），
+// 以 0600 权限独占创建，并返回生成的 api_key；文件已存在则报错、不覆盖。
+func WriteDefault(path string) (string, error) {
+	raw := make([]byte, 18)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("gen api_key: %w", err)
+	}
+	key := "sk-" + base64.RawURLEncoding.EncodeToString(raw)
+
+	c := Default()
+	c.APIKey = key
+	c.Listen = "127.0.0.1:7863"
+	if err := c.normalize(); err != nil {
+		return "", err
+	}
+	out, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("marshal config: %w", err)
+	}
+
+	if dir := filepath.Dir(path); dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return "", fmt.Errorf("mkdir config dir: %w", err)
+		}
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return "", fmt.Errorf("write config: %w", err)
+	}
+	if _, err := f.Write(out); err != nil {
+		f.Close()
+		return "", fmt.Errorf("write config: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return "", fmt.Errorf("write config: %w", err)
+	}
+	return key, nil
+}
+
+var writeDefault = WriteDefault
+
+// LoadOrCreate 先尝试读取 path，仅当文件不存在时生成默认配置。
+// 生成失败但文件此时已可读（并发首启竞争 / EEXIST）时重试 Load，返回该配置与空 key；
+// 否则记录日志并回落 defaults+env。
+func LoadOrCreate(path string) (*Config, string, error) {
+	cfg, err := Load(path)
+	if err == nil {
+		return cfg, "", nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return nil, "", err
+	}
+
+	key, werr := writeDefault(path)
+	if werr != nil {
+		// 竞争失败方的 writeDefault 会因 O_EXCL / EEXIST 报错，但文件此时已由胜者写好。
+		if cfg, lerr := Load(path); lerr == nil {
+			return cfg, "", nil
+		}
+		log.Printf("config %s not found and could not be generated: %v; using defaults+env", path, werr)
+		cfg, err = Load("")
+		return cfg, "", err
+	}
+	cfg, err = Load(path)
+	return cfg, key, err
 }
 
 func applyEnv(c *Config) {

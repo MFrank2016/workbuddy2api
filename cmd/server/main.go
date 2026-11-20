@@ -135,16 +135,12 @@ func main() {
 		return
 	}
 
-	cfg, err := Load(*cfgPath)
+	cfg, generatedKey, err := LoadOrCreate(*cfgPath)
 	if err != nil {
-		// 配置文件不存在时给一次机会用纯默认 + env
-		if os.IsNotExist(err) {
-			log.Printf("config %s not found, using defaults+env", *cfgPath)
-			cfg, err = Load("")
-		}
-		if err != nil {
-			log.Fatalf("load config: %v", err)
-		}
+		log.Fatalf("load config: %v", err)
+	}
+	if generatedKey != "" {
+		log.Printf("config %s 不存在，已生成推荐配置（api_key=%s，记录在该文件里，可自行修改）", *cfgPath, generatedKey)
 	}
 
 	auths, err := auth.LoadDir(cfg.AuthDir)
