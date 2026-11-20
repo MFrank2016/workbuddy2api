@@ -40,6 +40,7 @@ const first = {
 };
 a.setRemark('aaaaaaaa-1111', '   ');
 const cleared = a.remarkOf('aaaaaaaa-1111');
+const clearKeys = Object.keys(JSON.parse(store.get('wb2api.remarks.v1'))).length;
 
 const ctx2 = {
   localStorage: {
@@ -52,7 +53,21 @@ const ctx2 = {
 vm.createContext(ctx2);
 vm.runInContext(src.slice(start, end) + '\nthis.api = { remarkOf, setRemark };', ctx2);
 const fallback = ctx2.api.remarkOf('aaaaaaaa');
-process.stdout.write(JSON.stringify({ key: first.key, value: first.value, html: first.html, cleared, fallback }));`
+
+const ctx3 = {
+  localStorage: {
+    getItem: () => null,
+    setItem: () => { throw new Error('quota'); },
+    removeItem: () => {},
+  },
+  esc, JSON, Object, String,
+};
+vm.createContext(ctx3);
+vm.runInContext(src.slice(start, end) + '\nthis.api = { remarkOf, setRemark };', ctx3);
+let setThrow = '';
+try { ctx3.api.setRemark('bbbbbbbb-3333', 'boom'); } catch (e) { setThrow = String(e && e.message || e); }
+const inMem = ctx3.api.remarkOf('bbbbbbbb-3333');
+process.stdout.write(JSON.stringify({ key: first.key, value: first.value, html: first.html, cleared, clearKeys, fallback, setThrow, inMem }));`
 	f, err := os.CreateTemp(t.TempDir(), "remarks-*.cjs")
 	if err != nil {
 		t.Fatal(err)
@@ -65,7 +80,7 @@ process.stdout.write(JSON.stringify({ key: first.key, value: first.value, html: 
 	if err != nil {
 		t.Fatalf("remarks node test failed: %v\n%s", err, out)
 	}
-	const want = `{"key":"wb2api.remarks.v1","value":"<主力>","html":"&lt;主力&gt;<span class=\"rm-ghost\">AAA</span>","cleared":"","fallback":""}`
+	const want = `{"key":"wb2api.remarks.v1","value":"<主力>","html":"&lt;主力&gt;<span class=\"rm-ghost\">AAA</span>","cleared":"","clearKeys":0,"fallback":"","setThrow":"","inMem":"boom"}`
 	if strings.TrimSpace(string(out)) != want {
 		t.Fatalf("remarks=%s\nwant %s", strings.TrimSpace(string(out)), want)
 	}
@@ -76,7 +91,7 @@ func TestPanelIndexRemarksWiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`id="btnRemarks"`, `id="remVeil"`, `id="remList"`, `id="btnRemSave"`} {
+	for _, want := range []string{`id="btnRemarks"`, `id="remVeil"`, `id="remList"`, `id="btnRemSave"`, `id="btnRemClose"`} {
 		if !strings.Contains(string(html), want) {
 			t.Fatalf("index.html missing %s", want)
 		}

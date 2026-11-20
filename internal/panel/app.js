@@ -3337,20 +3337,26 @@ function renderExpiry(d) {
 }
 
 /* 到期折叠 start */
+function expFoldRender(folded) {
+  const pad = $('expPad');
+  if (pad) pad.hidden = folded;
+  if ($('btnExpFold')) $('btnExpFold').textContent = folded ? '展开' : '收起';
+}
 function expFoldApply() {
   const pad = $('expPad');
   if (!pad) return;
   let folded = false;
   try { folded = localStorage.getItem('wb2api.expfold.v1') === '1'; } catch (e) {}
-  pad.hidden = folded;
-  if ($('btnExpFold')) $('btnExpFold').textContent = folded ? '展开' : '收起';
+  expFoldRender(folded);
 }
 function expFoldToggle() {
   const pad = $('expPad');
   if (!pad) return;
   const next = !pad.hidden;
+  // 先渲染再持久化：localStorage 写入可能抛错（Safari 隐私模式 / 配额），
+  // 若靠回读存储来决定渲染，写失败时界面会静默不动。
+  expFoldRender(next);
   try { localStorage.setItem('wb2api.expfold.v1', next ? '1' : '0'); } catch (e) {}
-  expFoldApply();
 }
 /* 到期折叠 end */
 

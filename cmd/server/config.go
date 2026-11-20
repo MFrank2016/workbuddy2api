@@ -706,6 +706,8 @@ func Load(path string) (*Config, error) {
 	return c, nil
 }
 
+// WriteDefault 在 path 不存在时生成一份新配置（随机 api_key + 监听 127.0.0.1:7863），
+// 以 0600 权限独占创建，并返回生成的 api_key；文件已存在则报错、不覆盖。
 func WriteDefault(path string) (string, error) {
 	raw := make([]byte, 18)
 	if _, err := rand.Read(raw); err != nil {
@@ -733,8 +735,11 @@ func WriteDefault(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("write config: %w", err)
 	}
-	defer f.Close()
 	if _, err := f.Write(out); err != nil {
+		f.Close()
+		return "", fmt.Errorf("write config: %w", err)
+	}
+	if err := f.Close(); err != nil {
 		return "", fmt.Errorf("write config: %w", err)
 	}
 	return key, nil
@@ -742,6 +747,9 @@ func WriteDefault(path string) (string, error) {
 
 var writeDefault = WriteDefault
 
+// LoadOrCreate 先尝试读取 path，仅当文件不存在时生成默认配置。
+// 生成失败但文件此时已可读（并发首启竞争 / EEXIST）时重试 Load，返回该配置与空 key；
+// 否则记录日志并回落 defaults+env。
 func LoadOrCreate(path string) (*Config, string, error) {
 	cfg, err := Load(path)
 	if err == nil {
@@ -753,6 +761,10 @@ func LoadOrCreate(path string) (*Config, string, error) {
 
 	key, werr := writeDefault(path)
 	if werr != nil {
+		// 竞争失败方的 writeDefault 会因 O_EXCL / EEXIST 报错，但文件此时已由胜者写好。
+		if cfg, lerr := Load(path); lerr == nil {
+			return cfg, "", nil
+		}
 		log.Printf("config %s not found and could not be generated: %v; using defaults+env", path, werr)
 		cfg, err = Load("")
 		return cfg, "", err

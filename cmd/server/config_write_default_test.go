@@ -86,8 +86,8 @@ func TestLoadOrCreateGeneratesThenReuses(t *testing.T) {
 }
 
 func TestLoadOrCreateFallsBackWhenGenerationFails(t *testing.T) {
-	t.Setenv("WB2A_API_KEY", "")
-	t.Setenv("WB2A_LISTEN", "")
+	t.Setenv("WB2A_API_KEY", "sk-test-fallback")
+	t.Setenv("WB2A_LISTEN", "127.0.0.1:17863")
 	old := writeDefault
 	writeDefault = func(string) (string, error) { return "", errors.New("read-only fs") }
 	t.Cleanup(func() { writeDefault = old })
@@ -101,6 +101,12 @@ func TestLoadOrCreateFallsBackWhenGenerationFails(t *testing.T) {
 	}
 	if key != "" {
 		t.Fatalf("fallback returned key %q, want empty", key)
+	}
+	if cfg.APIKey != "sk-test-fallback" {
+		t.Fatalf("fallback api_key = %q, want env value", cfg.APIKey)
+	}
+	if cfg.Listen != "127.0.0.1:17863" {
+		t.Fatalf("fallback listen = %q, want env override", cfg.Listen)
 	}
 }
 

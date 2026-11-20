@@ -53,6 +53,47 @@ process.stdout.write(JSON.stringify({ initial, folded, unfolded }));`
 	}
 }
 
+func TestAppJSExpiryFoldTogglesWhenStorageThrows(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed; expiry fold test skipped")
+	}
+	script := `const fs = require('fs');
+const vm = require('vm');
+const src = fs.readFileSync(process.argv[2], 'utf8');
+const start = src.indexOf('/* 到期折叠 start */');
+const end = src.indexOf('/* 到期折叠 end */');
+if (start < 0 || end < 0 || end < start) throw new Error('expiry fold region not found');
+const localStorage = {
+  getItem: () => { throw new Error('denied'); },
+  setItem: () => { throw new Error('denied'); },
+};
+const sinks = {};
+const mk = id => (sinks[id] = sinks[id] || { hidden: false, textContent: '' });
+const ctx = { localStorage, $: id => mk(id) };
+vm.createContext(ctx);
+vm.runInContext(src.slice(start, end) + '\nthis.api = { expFoldToggle };', ctx);
+let threw = '';
+try { ctx.api.expFoldToggle(); } catch (e) { threw = String(e && e.message || e); }
+process.stdout.write(JSON.stringify({ hidden: mk('expPad').hidden, label: mk('btnExpFold').textContent, threw }));`
+	f, err := os.CreateTemp(t.TempDir(), "expfold-throw-*.cjs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(script); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	out, err := exec.Command(node, f.Name(), "app.js").CombinedOutput()
+	if err != nil {
+		t.Fatalf("expiry fold storage-throw node test failed: %v\n%s", err, out)
+	}
+	const want = `{"hidden":true,"label":"展开","threw":""}`
+	if strings.TrimSpace(string(out)) != want {
+		t.Fatalf("expiry fold with throwing storage=%s\nwant %s", strings.TrimSpace(string(out)), want)
+	}
+}
+
 func TestPanelIndexExpiryPadNotHidden(t *testing.T) {
 	b, err := os.ReadFile("index.html")
 	if err != nil {
