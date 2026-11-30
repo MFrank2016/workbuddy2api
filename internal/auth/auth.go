@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -542,6 +543,30 @@ func normalizeGroups(in []string) []string {
 // 不变：enterpriseId 非空仍拦，成长端点上游 403。
 func (a *Auth) IsEnterpriseSession() bool {
 	return a.IsEnterprise()
+}
+
+
+// jwtTokenSource 解出 JWT payload 中的 token_source 声明；非 JWT / 解码失败
+// 一律返回 ""（老 token 与非标准形态按无此声明处理，零回归）。先按无填充
+// base64url 解（JWT 标准），失败再试带填充形态（兼容非标准签发方）。
+func jwtTokenSource(token string) string {
+	parts := strings.Split(token, ".")
+	if len(parts) < 2 {
+		return ""
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		if raw, err = base64.URLEncoding.DecodeString(parts[1]); err != nil {
+			return ""
+		}
+	}
+	var payload struct {
+		TokenSource string `json:"token_source"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return ""
+	}
+	return payload.TokenSource
 }
 
 // isGlobalDomain 判定 domain 是否指向 www.workbuddy.ai 家族。

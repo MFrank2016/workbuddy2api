@@ -267,6 +267,44 @@ func (p *Pool) BlockModelClear(uid, model string) {
 	p.dirty.Store(true)
 }
 
+// ModelBlockedForRealm 与 ModelBlocked 同口径，但只统计指定 realm 的账号。
+// 模型请求分池后，另一域的可用账号不能掩盖本域的模型级全锁。
+func (p *Pool) ModelBlockedForRealm(model, realm string) ModelBlockStatus {
+	if model == "" {
+		return ModelBlockStatus{}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := time.Now()
+
+	var st ModelBlockStatus
+	for _, e := range p.byUID {
+		if realm != "" && e.a.Realm() != realm {
+			continue
+		}
+		if e.disabled || e.paused {
+			continue
+		}
+		if !e.modelCooled(now, model) {
+			return ModelBlockStatus{}
+		}
+		st.Count++
+		if mc, ok := e.modelCooldowns[model]; ok {
+			if st.Reason == "" {
+				st.Reason = mc.Reason
+			}
+			if !mc.Until.IsZero() && (st.Until.IsZero() || mc.Until.Before(st.Until)) {
+				st.Until = mc.Until
+			}
+		}
+	}
+	if st.Count == 0 {
+		return ModelBlockStatus{}
+	}
+	st.Blocked = true
+	return st
+}
+
 // CooldownSoftRate 429/限流文案的**账号级**软冷却入口（handler.applyErrorPolicy 调用）。
 //
 // 语义：

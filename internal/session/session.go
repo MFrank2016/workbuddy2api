@@ -163,6 +163,7 @@ func (r *Router) LookupForModel(key, model string) (string, bool) {
 	return e.uid, true
 }
 
+
 // ResolveForModel 返回会话 key 在该模型上应绑定的账号 uid。
 // 命中且账号在该模型可用 → 滚动 lastActive 并直接返回；否则（绑定号已冷却/占满/
 // 被该模型限流）**保留绑定**并返回 ok=false，由调用方本轮换号服务。
